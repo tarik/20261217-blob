@@ -319,7 +319,7 @@
       const a = ambient.angle + k * Math.PI;
       const dist = geo.base * 0.45;
       out.push({
-        id: "amb" + k, color, alpha: 0.85, r: geo.base * 1.05,
+        id: "amb" + k, color, alpha: 0.6, r: geo.base * 1.05,
         cx: C + dist * Math.cos(a), cy: C + dist * Math.sin(a),
       });
     }
@@ -360,7 +360,9 @@
         id: b.id,
         color: shiftHue(b.color, opts.hueDrift * b.hueDir * (life.p - 0.5)),
         alpha: Math.pow(h, 0.7),
-        r: geo.base * (0.55 + 0.6 * h),
+        // Large enough to reach past the center, so bell colors meet and
+        // blend there; the gradient's soft rim does the mixing.
+        r: edge * (0.9 + 0.35 * h),
         cx: C + dist * Math.cos(b.theta0), cy: C + dist * Math.sin(b.theta0),
       });
     }
@@ -386,7 +388,7 @@
 
   // Gradient used by every color field: solid in the middle, fading smoothly
   // to transparent at the rim, so neighboring fields melt into each other.
-  const FIELD_STOPS = [[0, 1], [0.35, 0.75], [0.7, 0.25], [1, 0]];
+  const FIELD_STOPS = [[0, 1], [0.3, 0.8], [0.65, 0.35], [1, 0]];
 
   // Standalone SVG document for a frame (save button, static pool).
   function frameToSVG(frame, rawOpts) {
