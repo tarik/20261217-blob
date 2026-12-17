@@ -1,0 +1,49 @@
+# Deploys GitHub Pages from two branches:
+#   main -> https://<owner>.github.io/<repo>/          (production)
+#   dev  -> https://<owner>.github.io/<repo>/staging/  (staging)
+# A push to either branch rebuilds the whole site from both.
+name: Deploy Pages
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          path: main
+      - name: Check out dev
+        uses: actions/checkout@v5
+        with:
+          ref: dev
+          path: dev
+      - name: Assemble site
+        run: |
+          mkdir -p site/staging
+          rsync -a --exclude .git --exclude .github main/ site/
+          rsync -a --exclude .git --exclude .github dev/ site/staging/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
