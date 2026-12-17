@@ -27,7 +27,7 @@
     </style>
   </head>
   <body>
-    <prob-blob id="stage" size="360"></prob-blob>
+    <prob-blob id="stage" size="360" mix smooth></prob-blob>
 
     <div class="controls">
       <button id="toggleAnimation">Toggle Animation</button>
@@ -55,6 +55,27 @@
       <input id="color" type="color" value="#3333ff">
       <span></span>
 
+      <label for="palette">Palette</label>
+      <select id="palette">
+        <option>probai</option><option>aurora</option><option>sunset</option><option>ocean</option><option>candy</option>
+      </select>
+      <span></span>
+
+      <label for="blend">Blend</label>
+      <select id="blend">
+        <option>normal</option><option>screen</option><option>multiply</option><option>overlay</option>
+        <option>soft-light</option><option>color-dodge</option><option>hard-light</option><option>lighten</option>
+      </select>
+      <span></span>
+
+      <label for="blur">Blur</label>
+      <input id="blur" type="range" min="0" max="25" step="0.5" value="8">
+      <output for="blur">8</output>
+
+      <label for="hueDrift">Hue drift</label>
+      <input id="hueDrift" type="range" min="0" max="180" step="5" value="40">
+      <output for="hueDrift">40°</output>
+
       <label for="seed">Seed</label>
       <input id="seed" type="number" placeholder="random">
       <span></span>
@@ -80,6 +101,10 @@
       bindRange("size", "size", (v) => v + "px");
       bindRange("radius", "radius", (v) => Number(v).toFixed(2));
       bindRange("margin", "margin", (v) => Number(v).toFixed(3));
+      bindRange("blur", "blur", (v) => v);
+      bindRange("hueDrift", "hue-drift", (v) => v + "°");
+      $("palette").onchange = (e) => blob.setAttribute("palette", e.target.value);
+      $("blend").onchange = (e) => blob.setAttribute("blend", e.target.value);
       $("color").oninput = (e) => blob.setAttribute("color", e.target.value);
       $("seed").onchange = (e) => e.target.value === "" ? blob.removeAttribute("seed") : blob.setAttribute("seed", e.target.value);
 

@@ -13,23 +13,26 @@ The animated Gaussian-bell blob as a drop-in, image-like web component.
 
 <prob-blob size="120"></prob-blob>
 <prob-blob style="width: 4rem"></prob-blob>
-<prob-blob radius="0.4" color="#e0336b" mix smooth seed="7"></prob-blob>
+<prob-blob radius="0.4" mix smooth palette="sunset" seed="7"></prob-blob>
 ```
 
 It behaves like an `<img>`: a square `inline-block` that you size with `size` or
 plain CSS (`width: 100%` works). Everything is drawn in a fixed 100×100 viewBox,
-so it scales with its box, and the bells and glows never leave it.
+so it scales with its box, and the bells and colors never leave it.
 
 | Attribute | Default | Meaning |
 |---|---|---|
 | `size` | `150px` | Width (and height). A number means pixels; any CSS length works. CSS `width` wins. |
 | `radius` | `0.6` | Diameter of the base circle as a fraction of the image. The rest is room for the bells. |
 | `margin` | `0.02` | Empty border kept around the shape, as a fraction of the image. |
-| `color` | `#3333ff` | Fill. Also settable with the CSS variable `--prob-blob-color`. |
-| `palette` | 6 colors | Comma-separated glow colors used with `mix`. |
+| `color` | `#3333ff` | Base fill. Also settable with the CSS variable `--prob-blob-color`. |
+| `mix` | off | Multi-colored mode: soft color fields blend inside the blob. |
+| `palette` | `probai` | Preset (`probai`, `aurora`, `sunset`, `ocean`, `candy`) or comma-separated hex colors. |
+| `blend` | `normal` | `mix-blend-mode` of the color fields: `screen`, `multiply`, `overlay`, `soft-light`, ... |
+| `blur` | `8` | Softness of the blending, in % of the image. `0` = none. |
+| `hue-drift` | `40` | Degrees each field's color drifts (OKLCH hue) over its life. `0` = fixed colors. |
 | `seed` | random | Integer for a repeatable bell sequence and static frame. |
 | `smooth` | off | Smooth the outline with a spline. |
-| `mix` | off | Color mixing: a colored glow at each bell. |
 | `static` | off | Draw one random frame and don't animate. |
 | `paused` | off | Freeze the animation. |
 | `label` | "Probabilistic AI Collective logo" | Accessible name (`role="img"`). |
@@ -40,7 +43,13 @@ JS API: `el.play()`, `el.pause()`, `el.reshuffle()`, `el.toSVG()` (current frame
 
 - **Containment:** the summed bump is soft-clamped with `room · tanh(sum / room)`, where
   room = half the image − margin − circle radius. Spline control points are kept
-  inside the same disk, and glows are capped and slid inward, so nothing crosses the edge.
+  inside the same disk, and the color fields are clipped to the blob's outline, so nothing crosses the edge.
+- **Multi-colored mode (`mix`):** the blob outline is a `clipPath`. Inside it, each bell
+  adds a large radial color field near its bulge (pulled toward the center) whose size and
+  opacity follow the bell's life and wave, and whose hue drifts in OKLCH. Two ambient fields
+  circle the center and walk through the palette (interpolated in OKLCH). A `feGaussianBlur`
+  melts them together over the base fill. Static frames and Save SVG use the same rendering.
+  A canvas/WebGL per-pixel version is a possible later alternative.
   `node tests/containment.test.js` checks this over many random configs and frames.
 - **Pauses** while off-screen or when the tab is hidden.
 - **Reduced motion:** visitors who prefer it get a random static frame.
@@ -56,7 +65,8 @@ JS API: `el.play()`, `el.pause()`, `el.reshuffle()`, `el.toSVG()` (current frame
   <script src="static/random.js"></script>
   ```
 
-  Regenerate the pool after changing the drawing code: `node scripts/build-static-pool.js`.
+  Use `data-prob-blob-random="mix"` for the multi-colored pool (`static/mix/`).
+  Regenerate the pools after changing the drawing code: `node scripts/build-static-pool.js`.
 
 **Future feature:** a no-JS `/blob.svg` endpoint that serves a freshly sampled logo on
 every request, so even a plain `<img>` with no script changes on reload. See
@@ -69,4 +79,4 @@ every request, so even a plain `<img>` with no script changes on reload. See
 - `playground.html` — interactive controls and Save SVG
 - `wordmark.svg` — the wordmark without the circle, used by the lockup
 - `20250225_ProbabilisticAICollective.svg` — the original full logo
-- `static/` — pre-rendered random SVG pool and its picker
+- `static/` — pre-rendered random SVG pools (plain and `mix/`) and their picker

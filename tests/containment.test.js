@@ -1,5 +1,5 @@
-// Checks that the outline (every vertex and spline control point) and every
-// glow stay inside the image, over many random configs and animation frames.
+// Checks that the outline (every vertex and spline control point) stays
+// inside the image (color fields are clipped to it), over many random configs and animation frames.
 //   node tests/containment.test.js
 "use strict";
 const core = require("../prob-blob.js");
@@ -15,16 +15,15 @@ function check(frame, geo, what) {
     if (r > geo.limit + EPS) throw new Error(`${what}: outline point at ${r.toFixed(3)} > limit ${geo.limit}`);
     checks++;
   }
-  for (const g of frame.glows) {
-    const r = Math.hypot(g.cx - C, g.cy - C) + g.r;
-    if (r > geo.limit + EPS) throw new Error(`${what}: glow reaches ${r.toFixed(3)} > limit ${geo.limit}`);
-    checks++;
+  // Color fields are drawn clipped to this outline, so they can't leave it.
+  if (frame.fields.length && !frame.fields.every((g) => isFinite(g.cx) && isFinite(g.r) && /^#[0-9a-f]{6}$/i.test(g.color))) {
+    throw new Error(`${what}: bad color field ${JSON.stringify(frame.fields)}`);
   }
 }
 
 const rng = core.makeRng(12345);
 for (let cfg = 0; cfg < 300; cfg++) {
-  const opts = Object.assign({}, core.DEFAULTS, {
+  const opts = core.normalize({ hueDrift: rng() * 120,
     radius: 0.05 + rng() * 0.95, margin: rng() * 0.1, smooth: rng() < 0.5, mix: rng() < 0.7,
   });
   const geo = core.geometry(opts);
@@ -36,12 +35,12 @@ for (let cfg = 0; cfg < 300; cfg++) {
     if (i % 3 === 0) b.theta0 = 0.3;
     bells.push(b);
   }
-  check(core.renderFrame(bells, 0, 0, geo, opts), geo, `cfg ${cfg} stacked`);
+  check(core.renderFrame(bells, 0, 0, geo, opts, { angle: 1, t: 2.5 }), geo, `cfg ${cfg} stacked`);
   // Static samples.
   for (let s = 0; s < 20; s++) check(core.renderFrame(core.sampleStaticBells(rng, geo, opts.palette), 0, 0, geo, opts), geo, `cfg ${cfg} static`);
   // Live animation bells over time.
   const live = [];
   for (let i = 0; i < 6; i++) live.push(core.makeBell(rng, geo, opts.palette, -rng() * 8000, "l" + i));
-  for (let t = 0; t < 8000; t += 250) check(core.renderFrame(live, t, t * 0.002 / 16.7, geo, opts), geo, `cfg ${cfg} t=${t}`);
+  for (let t = 0; t < 8000; t += 250) check(core.renderFrame(live, t, t * 0.002 / 16.7, geo, opts, { angle: t, t: t / 9000 }), geo, `cfg ${cfg} t=${t}`);
 }
-console.log(`OK: ${checks} points/glows inside the limit (closest approach ${worst.toFixed(3)} from the edge, negative = inside)`);
+console.log(`OK: ${checks} outline points inside the limit (closest approach ${worst.toFixed(3)} from the edge, negative = inside)`);

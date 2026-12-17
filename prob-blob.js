@@ -3,24 +3,31 @@
  *
  *   <script src="prob-blob.js" defer></script>
  *   <prob-blob size="200" radius="0.6"></prob-blob>
+ *   <prob-blob size="200" mix palette="aurora" blend="screen"></prob-blob>
  *
  * The element sizes like an <img>: it is a square inline-block whose width you
  * set with the `size` attribute or plain CSS (width: 4rem, width: 100%, ...).
  * Everything is drawn in a fixed 100 x 100 viewBox, so it scales with the box,
- * and the bells (and their glows) never reach outside it.
+ * and the bells never reach outside it.
  *
  * Attributes (all optional):
- *   size      CSS length or a number of pixels. Default 150px. CSS width wins.
- *   radius    Diameter of the base circle as a fraction of the image, 0..1. Default 0.6.
- *   margin    Empty border kept around the shape, fraction of the image. Default 0.02.
- *   color     Fill of the blob. Default var(--prob-blob-color, #3333ff).
- *   palette   Comma-separated glow colors used with `mix`.
- *   seed      Integer. Makes the bell sequence (and the static frame) repeatable.
- *   smooth    Boolean. Smooth the outline with a spline.
- *   mix       Boolean. Color mixing: draw a colored glow at each bell.
- *   static    Boolean. Draw one random frame and do not animate.
- *   paused    Boolean. Freeze the animation where it is.
- *   label     Accessible name. Default "Probabilistic AI Collective logo".
+ *   size       CSS length or a number of pixels. Default 150px. CSS width wins.
+ *   radius     Diameter of the base circle as a fraction of the image, 0..1. Default 0.6.
+ *   margin     Empty border kept around the shape, fraction of the image. Default 0.02.
+ *   color      Base fill of the blob. Default var(--prob-blob-color, #3333ff).
+ *   mix        Boolean. Multi-colored mode: soft color fields blend inside the blob.
+ *   palette    Preset name (probai, aurora, sunset, ocean, candy) or comma-separated
+ *              hex colors for the color fields. Default "probai".
+ *   blend      mix-blend-mode of the color fields: normal (default), screen,
+ *              multiply, overlay, soft-light, color-dodge, hard-light, lighten.
+ *   blur       Softness of the blending, in % of the image. Default 8. 0 = none.
+ *   hue-drift  How far (degrees, OKLCH hue) each field's color drifts over its
+ *              life. Default 40. 0 = fixed colors.
+ *   seed       Integer. Makes the bell sequence (and the static frame) repeatable.
+ *   smooth     Boolean. Smooth the outline with a spline.
+ *   static     Boolean. Draw one random frame and do not animate.
+ *   paused     Boolean. Freeze the animation where it is.
+ *   label      Accessible name. Default "Probabilistic AI Collective logo".
  *
  * Users who prefer reduced motion get a random static frame automatically.
  * The animation also pauses while the element is off-screen or the tab is hidden.
@@ -37,17 +44,30 @@
 
   const VIEW = 100;          // viewBox is 0 0 VIEW VIEW
   const C = VIEW / 2;        // center
+  const PALETTES = {
+    probai: ["#3333ff", "#8a3ffc", "#ff4fa3", "#22c3ff", "#5b7bff"],
+    aurora: ["#00c2a8", "#3a7bff", "#8a3ffc", "#ff4fd8", "#22e0a0"],
+    sunset: ["#ff5f6d", "#ffb347", "#ff3d7f", "#7b2ff7", "#ffd166"],
+    ocean:  ["#0057ff", "#00d4ff", "#3333ff", "#00e0a3", "#6a8bff"],
+    candy:  ["#ff6ec7", "#7873f5", "#4ade80", "#facc15", "#38bdf8"],
+  };
+  const BLENDS = ["normal", "screen", "multiply", "overlay", "soft-light", "color-dodge", "hard-light", "lighten", "darken", "color", "hue", "saturation", "luminosity"];
   const DEFAULTS = {
     radius: 0.6,
     margin: 0.02,
     color: "#3333ff",
-    palette: ["#FF5733", "#33FF57", "#3357FF", "#FF33A8", "#A833FF", "#33FFF3"],
+    palette: PALETTES.probai,
+    blend: "normal",
+    blur: 8,
+    hueDrift: 40,
     smooth: false,
     mix: false,
   };
   const SPEED = 0.002;       // wave phase step per 60 fps frame
   const FRAME_MS = 1000 / 60;
   const MAX_FRAME_MS = 100;  // clamp long gaps (hidden tab, slow frame)
+  const AMBIENT_TURN_MS = 40000;   // ambient field circles the center once per 40 s
+  const AMBIENT_COLOR_MS = 9000;   // ... and moves to the next palette color every 9 s
 
   // Small seedable PRNG (mulberry32). Returns floats in [0, 1).
   function makeRng(seed) {
@@ -64,6 +84,123 @@
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+  function num(v, d) {
+    const n = parseFloat(v);
+    return isFinite(n) ? n : d;
+  }
+
+  // Palette from an attribute value: a preset name or a comma-separated list.
+  function parsePalette(v) {
+    if (Array.isArray(v)) return v.length ? v : DEFAULTS.palette;
+    const s = String(v || "").trim();
+    if (!s) return DEFAULTS.palette;
+    if (PALETTES[s.toLowerCase()]) return PALETTES[s.toLowerCase()];
+    const list = s.split(",").map((c) => c.trim()).filter(Boolean);
+    return list.length ? list : DEFAULTS.palette;
+  }
+
+  // Normalized options from loose input (attributes or a plain object).
+  function normalize(o) {
+    o = o || {};
+    const blend = String(o.blend || "").trim().toLowerCase();
+    return {
+      radius: num(o.radius, DEFAULTS.radius),
+      margin: num(o.margin, DEFAULTS.margin),
+      color: o.color || DEFAULTS.color,
+      palette: parsePalette(o.palette),
+      blend: BLENDS.indexOf(blend) >= 0 ? blend : DEFAULTS.blend,
+      blur: clamp(num(o.blur, DEFAULTS.blur), 0, 40),
+      hueDrift: clamp(num(o.hueDrift, DEFAULTS.hueDrift), 0, 360),
+      smooth: !!o.smooth,
+      mix: !!o.mix,
+      label: o.label,
+      seed: o.seed,
+    };
+  }
+
+  // --- Color: OKLCH helpers ---------------------------------------------------
+  // Hue drift and the ambient field's palette walk are done in OKLCH, so the
+  // colors keep their lightness and vividness instead of going muddy.
+
+  function hexToRgb(hex) {
+    let h = String(hex).trim().replace(/^#/, "");
+    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    if (!/^[0-9a-f]{6}$/i.test(h)) return null;
+    const n = parseInt(h, 16);
+    return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+  }
+  const toLin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const toGam = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+
+  function rgbToOklch(rgb) {
+    const [r, g, b] = rgb.map(toLin);
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+    const A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+    const B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    return [L, Math.hypot(A, B), (Math.atan2(B, A) * 180) / Math.PI];
+  }
+
+  function oklchToLinear(L, Cc, H) {
+    const h = (H * Math.PI) / 180;
+    const A = Cc * Math.cos(h), B = Cc * Math.sin(h);
+    const l = Math.pow(L + 0.3963377774 * A + 0.2158037573 * B, 3);
+    const m = Math.pow(L - 0.1055613458 * A - 0.0638541728 * B, 3);
+    const s = Math.pow(L - 0.0894841775 * A - 1.2914855480 * B, 3);
+    return [
+      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+      -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    ];
+  }
+
+  // OKLCH -> hex, reducing chroma until the color fits in sRGB.
+  function oklchToHex(lch) {
+    const L = clamp(lch[0], 0, 1), H = lch[2];
+    let Cc = lch[1];
+    let rgb = oklchToLinear(L, Cc, H);
+    const inGamut = (c) => c.every((v) => v >= -1e-4 && v <= 1 + 1e-4);
+    if (!inGamut(rgb)) {
+      let lo = 0, hi = Cc;
+      for (let i = 0; i < 14; i++) {
+        const mid = (lo + hi) / 2;
+        if (inGamut(oklchToLinear(L, mid, H))) lo = mid; else hi = mid;
+      }
+      rgb = oklchToLinear(L, lo, H);
+    }
+    return "#" + rgb.map((v) => Math.round(clamp(toGam(clamp(v, 0, 1)), 0, 1) * 255).toString(16).padStart(2, "0")).join("");
+  }
+
+  const lchCache = new Map();
+  function lchOf(color) {
+    if (!lchCache.has(color)) {
+      const rgb = hexToRgb(color);
+      lchCache.set(color, rgb ? rgbToOklch(rgb) : null);
+    }
+    return lchCache.get(color);
+  }
+
+  // Color with its OKLCH hue turned by `deg` (non-hex colors pass through).
+  function shiftHue(color, deg) {
+    const lch = lchOf(color);
+    if (!lch || !deg) return color;
+    return oklchToHex([lch[0], lch[1], lch[2] + deg]);
+  }
+
+  // Interpolate two colors in OKLCH along the shorter hue arc.
+  function mixOklch(a, b, t) {
+    const A = lchOf(a), B = lchOf(b);
+    if (!A || !B) return t < 0.5 ? a : b;
+    let dh = B[2] - A[2];
+    if (dh > 180) dh -= 360;
+    if (dh < -180) dh += 360;
+    return oklchToHex([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + dh * t]);
+  }
+
+  // --- Shape ------------------------------------------------------------------
+
   // Geometry for a given config, in viewBox units.
   //   base:  radius of the undeformed circle
   //   limit: nothing may be drawn farther than this from the center
@@ -74,11 +211,6 @@
     const base = clamp(num(opts.radius, DEFAULTS.radius), 0.05, 1) * C;
     const r = Math.min(base, limit);
     return { base: r, limit, room: Math.max(0, limit - r) };
-  }
-
-  function num(v, d) {
-    const n = parseFloat(v);
-    return isFinite(n) ? n : d;
   }
 
   function angularDifference(a, b) {
@@ -98,15 +230,24 @@
       startTime,
       rotationSpeed: -0.005 + rng() * 0.01,
       color: palette[Math.floor(rng() * palette.length)],
+      hueDir: rng() < 0.5 ? -1 : 1,
     };
+  }
+
+  // Life progress (0..1) and fade-in/out envelope of a bell, or null if dead.
+  function bellLife(bell, now) {
+    if (bell.fixed) return bell.fixed;
+    const p = (now - bell.startTime) / bell.duration;
+    if (p < 0 || p > 1) return null;
+    return { p, fade: Math.sin(Math.PI * p) };
   }
 
   // Current strength of a bell (0 when not alive). `phase` is the wave phase.
   function bellStrength(bell, now, phase) {
     if (bell.fixedStrength !== undefined) return bell.fixedStrength;
-    const p = (now - bell.startTime) / bell.duration;
-    if (p < 0 || p > 1) return 0;
-    return bell.amplitude * (0.5 + 0.5 * Math.sin(phase * bell.frequency)) * Math.sin(Math.PI * p);
+    const life = bellLife(bell, now);
+    if (!life) return 0;
+    return bell.amplitude * (0.5 + 0.5 * Math.sin(phase * bell.frequency)) * life.fade;
   }
 
   // Containment: soft-clamp the summed bump into [0, room) with tanh. Small
@@ -160,8 +301,30 @@
     return d + "Z";
   }
 
-  // Compute one frame: the outline path and the glows (if mixing).
-  function renderFrame(bells, now, phase, geo, opts) {
+  // The ambient fields: two slow colors on opposite sides of the center that
+  // circle around and walk through the palette (half a palette apart), so the
+  // blob is always multi-colored and keeps moving even when the shape is calm.
+  // `ambient` = { angle (rad), t (palette position, 1 = one color step) }.
+  function ambientFields(ambient, geo, opts) {
+    const pal = opts.palette, n = pal.length;
+    const out = [];
+    for (let k = 0; k < 2; k++) {
+      const t = (((ambient.t + (k * n) / 2) % n) + n) % n;
+      const i = Math.floor(t);
+      const color = n > 1 ? mixOklch(pal[i], pal[(i + 1) % n], t - i) : pal[0];
+      const a = ambient.angle + k * Math.PI;
+      const dist = geo.base * 0.45;
+      out.push({
+        id: "amb" + k, color, alpha: 0.85, r: geo.base * 1.05,
+        cx: C + dist * Math.cos(a), cy: C + dist * Math.sin(a),
+      });
+    }
+    return out;
+  }
+
+  // Compute one frame: the outline path and, in mix mode, the color fields.
+  // Color fields are clipped to the outline when drawn, so they never leave it.
+  function renderFrame(bells, now, phase, geo, opts, ambient) {
     const strengths = bells.map((b) => bellStrength(b, now, phase));
     const n = opts.smooth ? 20 : 100;
     const points = [];
@@ -170,23 +333,27 @@
       const r = radiusAt(t, bells, strengths, geo);
       points.push({ x: C + r * Math.cos(t), y: C + r * Math.sin(t) });
     }
-    const frame = { d: outlinePath(points, opts.smooth, geo.limit), glows: [] };
-    if (opts.mix) {
-      for (let i = 0; i < bells.length; i++) {
-        const s = strengths[i];
-        if (s <= 0) continue;
-        const b = bells[i];
-        // Glow sits on the outline at the bell's angle with radius = strength,
-        // like the original. To stay inside the image it is capped in size and
-        // slid inward just enough that its far edge stays within `limit`.
-        const g = Math.min(s, geo.limit * 0.4);
-        const edge = radiusAt(b.theta0, bells, strengths, geo);
-        const dist = Math.max(0, Math.min(edge, geo.limit - g));
-        frame.glows.push({
-          id: b.id, color: b.color, r: g,
-          cx: C + dist * Math.cos(b.theta0), cy: C + dist * Math.sin(b.theta0),
-        });
-      }
+    const frame = { d: outlinePath(points, opts.smooth, geo.limit), fields: [] };
+    if (!opts.mix) return frame;
+
+    if (ambient) frame.fields.push(...ambientFields(ambient, geo, opts));
+    for (let i = 0; i < bells.length; i++) {
+      const b = bells[i];
+      const life = bellLife(b, now);
+      if (!life || life.fade <= 0) continue;
+      // One soft color field per bell: inside the blob, near its bulge but
+      // pulled toward the center. It swells and fades with the bell's life,
+      // breathes a little with its wave, and turns with its rotation.
+      const wave = b.fixed ? b.fixed.wave : 0.5 + 0.5 * Math.sin(phase * b.frequency);
+      const edge = radiusAt(b.theta0, bells, strengths, geo);
+      const dist = edge * 0.55;
+      frame.fields.push({
+        id: b.id,
+        color: shiftHue(b.color, opts.hueDrift * b.hueDir * (life.p - 0.5)),
+        alpha: Math.pow(life.fade, 0.6) * (0.75 + 0.25 * wave),
+        r: geo.base * (0.7 + 0.5 * life.fade),
+        cx: C + dist * Math.cos(b.theta0), cy: C + dist * Math.sin(b.theta0),
+      });
     }
     return frame;
   }
@@ -198,53 +365,67 @@
     for (let i = 0; i < count; i++) {
       const b = makeBell(rng, geo, palette, 0, "s" + i);
       b.fixedStrength = b.amplitude * (0.3 + 0.7 * rng());
+      b.fixed = { p: rng(), fade: 0.55 + 0.45 * rng(), wave: rng() };
       bells.push(b);
     }
     return bells;
   }
 
-  function gradientId(color, prefix) {
-    return (prefix || "pb") + "-g-" + String(color).replace(/[^a-zA-Z0-9]/g, "");
+  function sampleAmbient(rng, palette) {
+    return { angle: rng() * 2 * Math.PI, t: rng() * palette.length };
   }
 
+  // Gradient used by every color field: solid in the middle, fading smoothly
+  // to transparent at the rim, so neighboring fields melt into each other.
+  const FIELD_STOPS = [[0, 1], [0.35, 0.75], [0.7, 0.25], [1, 0]];
+
   // Standalone SVG document for a frame (save button, static pool).
-  function frameToSVG(frame, opts) {
-    const color = opts.color || DEFAULTS.color;
+  function frameToSVG(frame, rawOpts) {
+    const opts = normalize(rawOpts);
+    const color = rawOpts.color || DEFAULTS.color;
     const title = opts.label || "Probabilistic AI Collective logo";
-    let defs = "", glows = "";
-    const used = {};
-    for (const g of frame.glows) {
-      const id = gradientId(g.color);
-      if (!used[id]) {
-        used[id] = true;
-        defs += `<radialGradient id="${id}"><stop offset="0" stop-color="${g.color}"/>` +
-                `<stop offset="1" stop-color="${g.color}" stop-opacity="0.5"/></radialGradient>`;
-      }
-      glows += `<circle cx="${f(g.cx)}" cy="${f(g.cy)}" r="${f(g.r)}" fill="url(#${id})" opacity="0.8"/>`;
+    let body = `<path d="${frame.d}" fill="${escapeAttr(color)}"/>`;
+    let defs = "";
+    if (frame.fields.length) {
+      defs += `<clipPath id="pb-clip"><path d="${frame.d}"/></clipPath>`;
+      if (opts.blur > 0) defs += blurFilterSVG(opts.blur);
+      let circles = "";
+      frame.fields.forEach((g, i) => {
+        const id = "pb-f" + i;
+        defs += `<radialGradient id="${id}">` +
+          FIELD_STOPS.map(([o, a]) => `<stop offset="${o}" stop-color="${g.color}" stop-opacity="${a}"/>`).join("") +
+          `</radialGradient>`;
+        circles += `<circle cx="${f(g.cx)}" cy="${f(g.cy)}" r="${f(g.r)}" fill="url(#${id})" opacity="${f(g.alpha)}"` +
+          (opts.blend !== "normal" ? ` style="mix-blend-mode:${opts.blend}"` : "") + `/>`;
+      });
+      body += `<g clip-path="url(#pb-clip)"><g${opts.blur > 0 ? ' filter="url(#pb-blur)"' : ""}>${circles}</g></g>`;
     }
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW} ${VIEW}" role="img" aria-label="${escapeAttr(title)}">` +
-      `<title>${escapeText(title)}</title>` +
-      (defs ? `<defs>${defs}</defs>` : "") +
-      `<path d="${frame.d}" fill="${escapeAttr(color)}"/>` +
-      (glows ? `<g>${glows}</g>` : "") +
-      `</svg>`;
+      `<title>${escapeText(title)}</title>` + (defs ? `<defs>${defs}</defs>` : "") + body + `</svg>`;
+  }
+
+  function blurFilterSVG(blur) {
+    return `<filter id="pb-blur" filterUnits="userSpaceOnUse" x="-20" y="-20" width="140" height="140" color-interpolation-filters="sRGB">` +
+      `<feGaussianBlur stdDeviation="${f(blur)}"/></filter>`;
   }
 
   function escapeAttr(s) { return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
   function escapeText(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
 
   // Render a random static SVG string in one call.
-  function randomStaticSVG(opts) {
-    opts = Object.assign({}, DEFAULTS, opts || {});
+  function randomStaticSVG(rawOpts) {
+    const opts = normalize(rawOpts);
     const rng = makeRng(opts.seed);
     const geo = geometry(opts);
     const bells = sampleStaticBells(rng, geo, opts.palette);
-    return frameToSVG(renderFrame(bells, 0, 0, geo, opts), opts);
+    const frame = renderFrame(bells, 0, 0, geo, opts, sampleAmbient(rng, opts.palette));
+    return frameToSVG(frame, Object.assign({}, rawOpts));
   }
 
   const core = {
-    VIEW, DEFAULTS, makeRng, geometry, makeBell, bellStrength, softClamp,
-    renderFrame, sampleStaticBells, frameToSVG, randomStaticSVG,
+    VIEW, DEFAULTS, PALETTES, BLENDS, makeRng, normalize, geometry, makeBell, bellStrength,
+    softClamp, renderFrame, sampleStaticBells, sampleAmbient, frameToSVG, randomStaticSVG,
+    shiftHue, mixOklch,
   };
 
   if (typeof module === "object" && module.exports) module.exports = core;
@@ -266,14 +447,20 @@
     }
     :host([hidden]) { display: none; }
     svg { display: block; width: 100%; height: 100%; overflow: hidden; }
-    path { fill: var(--prob-blob-color, ${DEFAULTS.color}); }
+    .base { fill: var(--prob-blob-color, ${DEFAULTS.color}); }
   `;
   const reducedMotion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
   let instanceCounter = 0;
 
+  const el = (name, attrs) => {
+    const e = document.createElementNS(SVG_NS, name);
+    for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+    return e;
+  };
+
   class ProbBlob extends HTMLElement {
     static get observedAttributes() {
-      return ["size", "radius", "margin", "color", "palette", "seed", "smooth", "mix", "static", "paused", "label"];
+      return ["size", "radius", "margin", "color", "palette", "blend", "blur", "hue-drift", "seed", "smooth", "mix", "static", "paused", "label"];
     }
 
     constructor() {
@@ -289,19 +476,30 @@
       this._raf = 0;
       this._visible = true;
       this._connected = false;
-      this._glowEls = new Map();
+      this._fieldEls = new Map();
 
       const shadow = this.attachShadow({ mode: "open" });
       const style = document.createElement("style");
       style.textContent = STYLE;
-      this._svg = document.createElementNS(SVG_NS, "svg");
-      this._svg.setAttribute("viewBox", `0 0 ${VIEW} ${VIEW}`);
-      this._svg.setAttribute("aria-hidden", "true");
-      this._svg.setAttribute("focusable", "false");
-      this._defs = document.createElementNS(SVG_NS, "defs");
-      this._path = document.createElementNS(SVG_NS, "path");
-      this._glowGroup = document.createElementNS(SVG_NS, "g");
-      this._svg.append(this._defs, this._path, this._glowGroup);
+      const u = this._uid;
+      this._svg = el("svg", { viewBox: `0 0 ${VIEW} ${VIEW}`, "aria-hidden": "true", focusable: "false" });
+      const defs = el("defs");
+      this._defs = defs;
+      this._clipPath = el("path");
+      const clip = el("clipPath", { id: u + "-clip" });
+      clip.appendChild(this._clipPath);
+      this._blurEl = el("feGaussianBlur", { stdDeviation: DEFAULTS.blur });
+      const filter = el("filter", {
+        id: u + "-blur", filterUnits: "userSpaceOnUse", x: -20, y: -20, width: 140, height: 140,
+        "color-interpolation-filters": "sRGB",
+      });
+      filter.appendChild(this._blurEl);
+      defs.append(clip, filter);
+      this._path = el("path", { class: "base" });
+      this._colors = el("g", { "clip-path": `url(#${u}-clip)` });
+      this._fields = el("g", { filter: `url(#${u}-blur)` });
+      this._colors.appendChild(this._fields);
+      this._svg.append(defs, this._path, this._colors);
       shadow.append(style, this._svg);
 
       this._tick = this._tick.bind(this);
@@ -315,6 +513,7 @@
       this._applyLabel();
       this._applySize();
       this._applyColor();
+      this._applyLook();
       document.addEventListener("visibilitychange", this._onVisibility);
       if (reducedMotion) {
         if (reducedMotion.addEventListener) reducedMotion.addEventListener("change", this._onMotionPref);
@@ -350,8 +549,15 @@
         case "label": this._applyLabel(); break;
         case "color": this._applyColor(); break;
         case "paused": this._lastTs = null; this._schedule(); break;
-        case "smooth": case "mix": this._draw(); break;
-        default: this._reset(); // radius, margin, palette, seed, static
+        case "blend": case "blur": this._applyLook(); break;
+        case "smooth": case "mix": case "hue-drift": this._applyLook(); this._draw(); break;
+        case "palette":
+          // Recolor live bells without restarting the animation.
+          { const pal = this._opts().palette;
+            for (const b of this._bells) b.color = pal[Math.floor(this._rng() * pal.length)];
+            this._draw(); }
+          break;
+        default: this._reset(); // radius, margin, seed, static
       }
     }
 
@@ -368,23 +574,26 @@
     reshuffle() { this._reset(); }
     /** The current frame as a standalone SVG document string. */
     toSVG() {
-      return frameToSVG(this._frame || { d: "", glows: [] }, {
+      const o = this._opts();
+      return frameToSVG(this._frame || { d: "", fields: [] }, Object.assign({}, o, {
         color: this.getAttribute("color") || getComputedStyle(this._path).fill || DEFAULTS.color,
         label: this._label(),
-      });
+      }));
     }
 
     // --- internals ---------------------------------------------------------
 
     _opts() {
-      const pal = (this.getAttribute("palette") || "").split(",").map((s) => s.trim()).filter(Boolean);
-      return {
+      return normalize({
         radius: this.getAttribute("radius"),
         margin: this.getAttribute("margin"),
-        palette: pal.length ? pal : DEFAULTS.palette,
+        palette: this.getAttribute("palette"),
+        blend: this.getAttribute("blend"),
+        blur: this.getAttribute("blur"),
+        hueDrift: this.getAttribute("hue-drift"),
         smooth: this.hasAttribute("smooth"),
         mix: this.hasAttribute("mix"),
-      };
+      });
     }
 
     _label() { return this.getAttribute("label") || "Probabilistic AI Collective logo"; }
@@ -401,6 +610,15 @@
       if (c) this._path.style.fill = c; else this._path.style.removeProperty("fill");
     }
 
+    _applyLook() {
+      const o = this._opts();
+      this._colors.style.display = o.mix ? "" : "none";
+      this._blurEl.setAttribute("stdDeviation", o.blur);
+      if (o.blur > 0) this._fields.setAttribute("filter", `url(#${this._uid}-blur)`);
+      else this._fields.removeAttribute("filter");
+      for (const c of this._fieldEls.values()) c.circle.style.mixBlendMode = o.blend === "normal" ? "" : o.blend;
+    }
+
     _reset() {
       if (!this._connected) return;
       const o = this._opts();
@@ -409,9 +627,10 @@
       this._now = 0;
       this._phase = 0;
       this._lastTs = null;
-      this._clearGlows();
+      this._clearFields();
       if (this.isStatic) {
         this._bells = sampleStaticBells(this._rng, this._geo, o.palette);
+        this._ambient = sampleAmbient(this._rng, o.palette);
       } else {
         // Warm start: a couple of bells already mid-life, so the logo is
         // alive from the first frame instead of starting as a plain circle.
@@ -423,6 +642,8 @@
           this._bells.push(b);
         }
         this._phase = this._rng() * 2 * Math.PI;
+        this._ambient0 = sampleAmbient(this._rng, o.palette);
+        this._ambient = Object.assign({}, this._ambient0);
         this._lastBell = 0;
         this._nextGap = 1000 + this._rng() * 2000;
       }
@@ -452,6 +673,10 @@
       const k = dt / FRAME_MS;
       this._phase += SPEED * k;
       for (const b of this._bells) b.theta0 += b.rotationSpeed * k;
+      this._ambient = {
+        angle: this._ambient0.angle + (this._now / AMBIENT_TURN_MS) * 2 * Math.PI,
+        t: this._ambient0.t + this._now / AMBIENT_COLOR_MS,
+      };
       this._bells = this._bells.filter((b) => this._now - b.startTime < b.duration);
       if (this._now - this._lastBell > this._nextGap) {
         const o = this._opts();
@@ -466,53 +691,47 @@
     _draw() {
       if (!this._geo) return;
       const o = this._opts();
-      this._frame = renderFrame(this._bells, this._now, this._phase, this._geo, o);
+      this._frame = renderFrame(this._bells, this._now, this._phase, this._geo, o, this._ambient);
       this._path.setAttribute("d", this._frame.d);
-      this._drawGlows(this._frame.glows);
+      if (o.mix) this._clipPath.setAttribute("d", this._frame.d);
+      this._drawFields(this._frame.fields, o);
     }
 
-    _gradient(color) {
-      const id = gradientId(color, this._uid);
-      if (!this._defs.querySelector("#" + id)) {
-        const g = document.createElementNS(SVG_NS, "radialGradient");
-        g.id = id;
-        const s1 = document.createElementNS(SVG_NS, "stop");
-        s1.setAttribute("offset", "0");
-        s1.setAttribute("stop-color", color);
-        const s2 = document.createElementNS(SVG_NS, "stop");
-        s2.setAttribute("offset", "1");
-        s2.setAttribute("stop-color", color);
-        s2.setAttribute("stop-opacity", "0.5");
-        g.append(s1, s2);
-        this._defs.appendChild(g);
-      }
-      return id;
-    }
-
-    _drawGlows(glows) {
+    _drawFields(fields, o) {
       const seen = new Set();
-      for (const g of glows) {
+      fields.forEach((g, i) => {
         seen.add(g.id);
-        let el = this._glowEls.get(g.id);
-        if (!el) {
-          el = document.createElementNS(SVG_NS, "circle");
-          el.setAttribute("fill", `url(#${this._gradient(g.color)})`);
-          el.setAttribute("opacity", "0.8");
-          this._glowGroup.appendChild(el);
-          this._glowEls.set(g.id, el);
+        let item = this._fieldEls.get(g.id);
+        if (!item) {
+          const id = this._uid + "-f" + (this._fieldSeq = (this._fieldSeq || 0) + 1);
+          const grad = el("radialGradient", { id });
+          const stops = FIELD_STOPS.map(([off, a]) => el("stop", { offset: off, "stop-opacity": a }));
+          grad.append(...stops);
+          this._defs.appendChild(grad);
+          const circle = el("circle", { fill: `url(#${id})` });
+          if (o.blend !== "normal") circle.style.mixBlendMode = o.blend;
+          item = { grad, stops, circle, color: null };
+          this._fieldEls.set(g.id, item);
         }
-        el.setAttribute("cx", f(g.cx));
-        el.setAttribute("cy", f(g.cy));
-        el.setAttribute("r", f(g.r));
-      }
-      for (const [id, el] of this._glowEls) {
-        if (!seen.has(id)) { el.remove(); this._glowEls.delete(id); }
+        // Keep draw order: ambient first, then bells in age order.
+        if (this._fields.children[i] !== item.circle) this._fields.insertBefore(item.circle, this._fields.children[i] || null);
+        if (item.color !== g.color) {
+          for (const s of item.stops) s.setAttribute("stop-color", g.color);
+          item.color = g.color;
+        }
+        item.circle.setAttribute("cx", f(g.cx));
+        item.circle.setAttribute("cy", f(g.cy));
+        item.circle.setAttribute("r", f(g.r));
+        item.circle.setAttribute("opacity", f(g.alpha));
+      });
+      for (const [id, item] of this._fieldEls) {
+        if (!seen.has(id)) { item.circle.remove(); item.grad.remove(); this._fieldEls.delete(id); }
       }
     }
 
-    _clearGlows() {
-      for (const el of this._glowEls.values()) el.remove();
-      this._glowEls.clear();
+    _clearFields() {
+      for (const item of this._fieldEls.values()) { item.circle.remove(); item.grad.remove(); }
+      this._fieldEls.clear();
     }
   }
 
