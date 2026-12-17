@@ -24,6 +24,12 @@
       .settings { display: grid; grid-template-columns: auto 220px auto; gap: 8px 12px; align-items: center; }
       .settings output { font-variant-numeric: tabular-nums; min-width: 3em; }
       a { color: #3333ff; }
+      .compare { text-align: center; }
+      .compare h2 { font-size: 1.1rem; margin: 16px 0 4px; }
+      .grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 12px; }
+      .grid figure { margin: 0; }
+      .grid prob-blob { outline: 1px dashed #ccc; }
+      figcaption { font-size: 0.85rem; color: #666; margin-top: 4px; }
     </style>
   </head>
   <body>
@@ -55,6 +61,12 @@
       <input id="color" type="color" value="#3333ff">
       <span></span>
 
+      <label for="preset">Motion</label>
+      <select id="preset">
+        <option value="calm">calm (default)</option><option>repel</option><option>harmonic</option><option>classic</option>
+      </select>
+      <label><input id="quality" type="checkbox"> quality gate</label>
+
       <label for="palette">Palette</label>
       <select id="palette">
         <option>probai</option><option>aurora</option><option>sunset</option><option>ocean</option><option>candy</option>
@@ -85,6 +97,23 @@
       <span></span>
     </div>
 
+    <section class="compare">
+      <h2>Compare motion presets</h2>
+      <p>Same seed, same settings as above, different motion. <button id="newSeed">New seed</button> <span id="gridSeed"></span></p>
+      <div class="grid">
+        <figure><prob-blob data-preset="calm" size="170"></prob-blob><figcaption>calm</figcaption></figure>
+        <figure><prob-blob data-preset="repel" size="170"></prob-blob><figcaption>repel</figcaption></figure>
+        <figure><prob-blob data-preset="harmonic" size="170"></prob-blob><figcaption>harmonic</figcaption></figure>
+        <figure><prob-blob data-preset="classic" size="170"></prob-blob><figcaption>classic</figcaption></figure>
+      </div>
+      <div class="grid">
+        <figure><prob-blob data-preset="calm" size="110" static></prob-blob><figcaption>calm, static</figcaption></figure>
+        <figure><prob-blob data-preset="repel" size="110" static></prob-blob><figcaption>repel, static</figcaption></figure>
+        <figure><prob-blob data-preset="harmonic" size="110" static></prob-blob><figcaption>harmonic, static</figcaption></figure>
+        <figure><prob-blob data-preset="classic" size="110" static></prob-blob><figcaption>classic, static</figcaption></figure>
+      </div>
+    </section>
+
     <p><a href="./">Back to the logo</a></p>
 
     <script>
@@ -112,6 +141,30 @@
       $("blend").onchange = (e) => blob.setAttribute("blend", e.target.value);
       $("color").oninput = (e) => blob.setAttribute("color", e.target.value);
       $("seed").onchange = (e) => e.target.value === "" ? blob.removeAttribute("seed") : blob.setAttribute("seed", e.target.value);
+
+      $("preset").onchange = (e) => blob.setAttribute("preset", e.target.value);
+      $("quality").onchange = (e) => blob.toggleAttribute("quality", e.target.checked);
+
+      // Comparison grid: mirror the stage's look, keep each blob's own preset.
+      const MIRRORED = ["radius", "margin", "color", "mix", "smooth", "palette", "blend", "blur", "hue-drift", "field-offset", "quality"];
+      const grid = document.querySelectorAll(".compare prob-blob");
+      let gridSeed = 0;
+      function syncGrid() {
+        for (const g of grid) {
+          for (const a of MIRRORED) {
+            if (blob.hasAttribute(a)) g.setAttribute(a, blob.getAttribute(a)); else g.removeAttribute(a);
+          }
+        }
+      }
+      function setGridSeed(n) {
+        gridSeed = n;
+        $("gridSeed").textContent = "seed " + n;
+        for (const g of grid) { g.setAttribute("preset", g.dataset.preset); g.setAttribute("seed", n); }
+      }
+      new MutationObserver(syncGrid).observe(blob, { attributes: true, attributeFilter: MIRRORED });
+      syncGrid();
+      setGridSeed(1 + Math.floor(Math.random() * 99999));
+      $("newSeed").onclick = () => setGridSeed(1 + Math.floor(Math.random() * 99999));
 
       $("save").onclick = () => {
         const data = '<?xml version="1.0" encoding="UTF-8"?>\n' + blob.toSVG();

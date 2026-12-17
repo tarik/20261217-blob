@@ -32,6 +32,8 @@ so it scales with its box, and the bells and colors never leave it.
 | `blur` | `8` | Softness of the blending, in % of the image. `0` = none. |
 | `field-offset` | `1` | Where each bell's color sits: `1` = on the bell's peak, `0` = pulled in toward the center. |
 | `hue-drift` | `40` | Degrees each field's color drifts (OKLCH hue) over its life. `0` = fixed colors. |
+| `preset` | `calm` | Motion: `calm`, `repel`, `harmonic` or `classic` (see below). |
+| `quality` | off | Quality gate: each new bell is the best of 8 candidates, or waits for a better moment. |
 | `seed` | random | Integer for a repeatable bell sequence and static frame. |
 | `smooth` | off | Smooth the outline with a spline. |
 | `static` | off | Draw one random frame and don't animate. |
@@ -39,6 +41,20 @@ so it scales with its box, and the bells and colors never leave it.
 | `label` | "Probabilistic AI Collective logo" | Accessible name (`role="img"`). |
 
 JS API: `el.play()`, `el.pause()`, `el.reshuffle()`, `el.toSVG()` (current frame as an SVG string).
+
+**Motion presets** (compare them side by side, same seed, in the playground)
+
+- `calm` (default): a new bell goes into the largest free gap, at least 2.5σ from its
+  neighbors. 3 to 5 narrower, bolder bells with an ease-in / hold / ease-out life, a shared
+  wobble tempo and evenly staggered spawns. Distinct lobes that breathe calmly.
+- `repel`: like calm, but neighboring bells push each other apart and settle into balanced,
+  flower-like spacing while still moving.
+- `harmonic`: near-regular lobes (3, 4, 5 or 6) that cross-fade to a new count every ~13 s.
+- `classic`: the original fully random motion.
+
+The **quality gate** (`quality`) scores candidate bells for overlap, a lopsided silhouette,
+piling into the edge and too few visible lobes, and spawns the best one or waits.
+**Static frames always** run the preset's simulation and keep the best-scoring of 10 moments.
 
 **Behavior**
 

@@ -67,6 +67,20 @@
         <figure><prob-blob class="outline" size="110" radius="0.8" mix smooth></prob-blob><div>0.8, mix smooth</div></figure>
       </div>
 
+      <h2>Motion presets</h2>
+      <p>
+        <code>preset</code> picks how the bells move: <code>calm</code> (default) keeps 3 to 5 well-spaced, bold lobes,
+        <code>repel</code> lets them push each other apart, <code>harmonic</code> morphs between regular 3 to 6 lobe shapes,
+        and <code>classic</code> is the original random motion. Add <code>quality</code> to gate each new bell on how good
+        the shape will look. Compare them side by side in the <a href="playground.html">playground</a>.
+      </p>
+      <div class="row card">
+        <figure><prob-blob size="120" mix smooth seed="11"></prob-blob><div>calm</div></figure>
+        <figure><prob-blob size="120" mix smooth seed="11" preset="repel"></prob-blob><div>repel</div></figure>
+        <figure><prob-blob size="120" mix smooth seed="11" preset="harmonic"></prob-blob><div>harmonic</div></figure>
+        <figure><prob-blob size="120" mix smooth seed="11" preset="classic"></prob-blob><div>classic</div></figure>
+      </div>
+
       <h2>Multi-colored</h2>
       <p>
         With <code>mix</code>, soft color fields blend inside the blob. Each bell brings its own color, centered on its peak, which swells, drifts in hue
