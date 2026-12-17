@@ -1,36 +1,94 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
-    <title>Probabilistic AI Collective [2]</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Probabilistic AI Collective</title>
+    <script src="prob-blob.js" defer></script>
     <style>
       body {
         margin: 0;
-        background-color: #f0f0f0;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        gap: 24px;
-        height: 100vh;
+        background: #f0f0f0;
+        color: #222;
+        font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
       }
-      .controls {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 8px;
-      }
+      main { max-width: 860px; margin: 0 auto; padding: 48px 24px 80px; }
+      /* Full logo: the wordmark with the animated blob placed over its circle.
+         In the wordmark's 986 x 297 viewBox the circle sits in the left
+         297 x 297 square with a diameter of ~148 (half the square). */
+      .lockup { position: relative; width: 100%; max-width: 760px; margin: 0 auto 56px; }
+      .lockup img { display: block; width: 100%; height: auto; }
+      .lockup prob-blob { position: absolute; left: 0; top: 0; width: calc(100% * 297 / 986); }
+      h2 { margin-top: 48px; font-size: 1.2rem; }
+      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
+      .card { background: #fff; border-radius: 12px; padding: 20px; }
+      figure { margin: 0; text-align: center; font-size: 0.85rem; color: #666; }
+      figure > :first-child { margin-bottom: 6px; }
+      pre { background: #1e1e2a; color: #e8e8f0; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 0.85rem; }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      p code { background: #e4e4ec; padding: 1px 5px; border-radius: 4px; }
+      a { color: #3333ff; }
+      .outline { outline: 1px dashed #aaa; }
     </style>
   </head>
   <body>
-    <object id="logoObject" type="image/svg+xml" data="20250225_ProbabilisticAICollective.svg" width="50%" >
-      Your browser does not support SVG.
-    </object>
-    <div class="controls">
-      <button onclick="toggleAnimation()">Toggle Animation</button>
-      <button onclick="toggleSmoothing()">Toggle Smoothing</button>
-      <button onclick="toggleColorMixing()">Toggle Color Mixing</button>
-      <button onclick="saveLogoSVG()">Save SVG</button>
-    </div>
-    <script src="animation_3.js"></script>
+    <main>
+      <div class="lockup">
+        <img src="wordmark.svg" alt="Probabilistic AI Collective">
+        <prob-blob radius="0.5" margin="0" label="" aria-hidden="true"></prob-blob>
+      </div>
+
+      <p>
+        The blob is a self-contained <code>&lt;prob-blob&gt;</code> element. Load one script and use it like an image.
+        Try the <a href="playground.html">playground</a> to tweak it and save frames as SVG.
+      </p>
+<pre><code>&lt;script src="prob-blob.js" defer&gt;&lt;/script&gt;
+
+&lt;prob-blob size="120"&gt;&lt;/prob-blob&gt;
+&lt;prob-blob style="width: 4rem"&gt;&lt;/prob-blob&gt;
+&lt;prob-blob radius="0.4" color="#e0336b" mix smooth seed="7"&gt;&lt;/prob-blob&gt;</code></pre>
+
+      <h2>Sizes like an image</h2>
+      <p>The dashed boxes show each element's bounds. Bells and glows always stay inside them.</p>
+      <div class="row card">
+        <figure><prob-blob class="outline" size="40"></prob-blob><div>size="40"</div></figure>
+        <figure><prob-blob class="outline" size="80"></prob-blob><div>size="80"</div></figure>
+        <figure><prob-blob class="outline" style="width: 8rem"></prob-blob><div>width: 8rem</div></figure>
+        <figure style="flex: 1 1 160px; max-width: 220px"><prob-blob class="outline" style="width: 100%"></prob-blob><div>width: 100%</div></figure>
+      </div>
+
+      <h2>Configurable circle</h2>
+      <p><code>radius</code> is the circle's diameter as a fraction of the image. The space left over is how far the bells can reach.</p>
+      <div class="row card">
+        <figure><prob-blob class="outline" size="110" radius="0.3"></prob-blob><div>radius="0.3"</div></figure>
+        <figure><prob-blob class="outline" size="110" radius="0.5"></prob-blob><div>radius="0.5"</div></figure>
+        <figure><prob-blob class="outline" size="110"></prob-blob><div>0.6 (default)</div></figure>
+        <figure><prob-blob class="outline" size="110" radius="0.8"></prob-blob><div>radius="0.8"</div></figure>
+        <figure><prob-blob class="outline" size="110" radius="0.8" mix smooth></prob-blob><div>0.8, mix smooth</div></figure>
+      </div>
+
+      <h2>Random static logo</h2>
+      <p>
+        With <code>static</code>, or when the visitor prefers reduced motion, the element draws one random frame.
+        It is different on every reload unless you give it a <code>seed</code>.
+        Without the component, <code>static/random.js</code> picks one of 50 pre-rendered SVGs for a plain <code>&lt;img&gt;</code>.
+      </p>
+      <div class="row card">
+        <figure><prob-blob size="110" static></prob-blob><div>static</div></figure>
+        <figure><prob-blob size="110" static mix smooth></prob-blob><div>static mix smooth</div></figure>
+        <figure><prob-blob size="110" static seed="42"></prob-blob><div>static seed="42"</div></figure>
+        <figure><img data-prob-blob-random src="static/blob-00.svg" width="110" height="110" alt="Probabilistic AI Collective logo"><div>&lt;img&gt; from the pool</div></figure>
+      </div>
+<pre><code>&lt;!-- random static frame from the component --&gt;
+&lt;prob-blob size="110" static&gt;&lt;/prob-blob&gt;
+
+&lt;!-- plain image, no component: random pick from the pre-rendered pool --&gt;
+&lt;img data-prob-blob-random src="static/blob-00.svg" width="110" alt="Probabilistic AI Collective logo"&gt;
+&lt;script src="static/random.js"&gt;&lt;/script&gt;
+
+&lt;!-- show a static image if JS is off: children are hidden once the component loads --&gt;
+&lt;prob-blob size="110"&gt;&lt;img src="static/blob-00.svg" width="110" alt=""&gt;&lt;/prob-blob&gt;</code></pre>
+    </main>
+    <script src="static/random.js"></script>
   </body>
 </html>

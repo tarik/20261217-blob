@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Blob playground · Probabilistic AI Collective</title>
+    <script src="prob-blob.js" defer></script>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: #f0f0f0;
+        font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 24px;
+        padding: 24px;
+        box-sizing: border-box;
+      }
+      #stage { outline: 1px dashed #aaa; }
+      .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+      .settings { display: grid; grid-template-columns: auto 220px auto; gap: 8px 12px; align-items: center; }
+      .settings output { font-variant-numeric: tabular-nums; min-width: 3em; }
+      a { color: #3333ff; }
+    </style>
+  </head>
+  <body>
+    <prob-blob id="stage" size="360"></prob-blob>
+
+    <div class="controls">
+      <button id="toggleAnimation">Toggle Animation</button>
+      <button id="toggleSmoothing">Toggle Smoothing</button>
+      <button id="toggleColorMixing">Toggle Color Mixing</button>
+      <button id="toggleStatic">Toggle Static</button>
+      <button id="reshuffle">Reshuffle</button>
+      <button id="save">Save SVG</button>
+    </div>
+
+    <div class="settings">
+      <label for="size">Size</label>
+      <input id="size" type="range" min="40" max="600" value="360">
+      <output for="size">360px</output>
+
+      <label for="radius">Circle</label>
+      <input id="radius" type="range" min="0.1" max="1" step="0.01" value="0.6">
+      <output for="radius">0.60</output>
+
+      <label for="margin">Margin</label>
+      <input id="margin" type="range" min="0" max="0.2" step="0.005" value="0.02">
+      <output for="margin">0.020</output>
+
+      <label for="color">Color</label>
+      <input id="color" type="color" value="#3333ff">
+      <span></span>
+
+      <label for="seed">Seed</label>
+      <input id="seed" type="number" placeholder="random">
+      <span></span>
+    </div>
+
+    <p><a href="./">Back to the logo</a></p>
+
+    <script>
+      const blob = document.getElementById("stage");
+      const $ = (id) => document.getElementById(id);
+      const toggle = (attr) => blob.toggleAttribute(attr);
+
+      $("toggleAnimation").onclick = () => toggle("paused");
+      $("toggleSmoothing").onclick = () => toggle("smooth");
+      $("toggleColorMixing").onclick = () => toggle("mix");
+      $("toggleStatic").onclick = () => toggle("static");
+      $("reshuffle").onclick = () => blob.reshuffle();
+
+      function bindRange(id, attr, fmt) {
+        const input = $(id), out = input.nextElementSibling;
+        input.oninput = () => { blob.setAttribute(attr, input.value); out.textContent = fmt(input.value); };
+      }
+      bindRange("size", "size", (v) => v + "px");
+      bindRange("radius", "radius", (v) => Number(v).toFixed(2));
+      bindRange("margin", "margin", (v) => Number(v).toFixed(3));
+      $("color").oninput = (e) => blob.setAttribute("color", e.target.value);
+      $("seed").onchange = (e) => e.target.value === "" ? blob.removeAttribute("seed") : blob.setAttribute("seed", e.target.value);
+
+      $("save").onclick = () => {
+        const data = '<?xml version="1.0" encoding="UTF-8"?>\n' + blob.toSVG();
+        const url = URL.createObjectURL(new Blob([data], { type: "image/svg+xml;charset=utf-8" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `logo_${new Date().toISOString().replace(/[:.]/g, "-")}.svg`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      };
+    </script>
+  </body>
+</html>
