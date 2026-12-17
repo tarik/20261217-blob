@@ -76,6 +76,10 @@
       <input id="hueDrift" type="range" min="0" max="180" step="5" value="40">
       <output for="hueDrift">40°</output>
 
+      <label for="fieldOffset">Color position</label>
+      <input id="fieldOffset" type="range" min="0" max="1" step="0.05" value="1">
+      <output for="fieldOffset">peak</output>
+
       <label for="seed">Seed</label>
       <input id="seed" type="number" placeholder="random">
       <span></span>
@@ -102,6 +106,7 @@
       bindRange("radius", "radius", (v) => Number(v).toFixed(2));
       bindRange("margin", "margin", (v) => Number(v).toFixed(3));
       bindRange("blur", "blur", (v) => v);
+      bindRange("fieldOffset", "field-offset", (v) => (v == 1 ? "peak" : v == 0 ? "inner" : Number(v).toFixed(2)));
       bindRange("hueDrift", "hue-drift", (v) => v + "°");
       $("palette").onchange = (e) => blob.setAttribute("palette", e.target.value);
       $("blend").onchange = (e) => blob.setAttribute("blend", e.target.value);

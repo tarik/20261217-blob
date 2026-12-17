@@ -30,6 +30,7 @@ so it scales with its box, and the bells and colors never leave it.
 | `palette` | `probai` | Preset (`probai`, `aurora`, `sunset`, `ocean`, `candy`) or comma-separated hex colors. |
 | `blend` | `normal` | `mix-blend-mode` of the color fields: `screen`, `multiply`, `overlay`, `soft-light`, ... |
 | `blur` | `8` | Softness of the blending, in % of the image. `0` = none. |
+| `field-offset` | `1` | Where each bell's color sits: `1` = on the bell's peak, `0` = pulled in toward the center. |
 | `hue-drift` | `40` | Degrees each field's color drifts (OKLCH hue) over its life. `0` = fixed colors. |
 | `seed` | random | Integer for a repeatable bell sequence and static frame. |
 | `smooth` | off | Smooth the outline with a spline. |
@@ -45,8 +46,8 @@ JS API: `el.play()`, `el.pause()`, `el.reshuffle()`, `el.toSVG()` (current frame
   room = half the image − margin − circle radius. Spline control points are kept
   inside the same disk, and the color fields are clipped to the blob's outline, so nothing crosses the edge.
 - **Multi-colored mode (`mix`):** the blob outline is a `clipPath`. Inside it, each bell
-  adds a large radial color field near its bulge (pulled toward the center) whose size and
-  opacity follow the bell's life and wave, and whose hue drifts in OKLCH. Two ambient fields
+  adds a large radial color field centered on its peak (the outline at the bell's angle), whose
+  size and opacity follow the bell's current height, and whose hue drifts in OKLCH. Two ambient fields
   circle the center and walk through the palette (interpolated in OKLCH). A `feGaussianBlur`
   melts them together over the base fill. Static frames and Save SVG use the same rendering.
   A canvas/WebGL per-pixel version is a possible later alternative.

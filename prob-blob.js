@@ -23,6 +23,8 @@
  *   blur       Softness of the blending, in % of the image. Default 8. 0 = none.
  *   hue-drift  How far (degrees, OKLCH hue) each field's color drifts over its
  *              life. Default 40. 0 = fixed colors.
+ *   field-offset  Where each bell's color sits: 1 = on the bell's peak (default),
+ *              0 = pulled in toward the center.
  *   seed       Integer. Makes the bell sequence (and the static frame) repeatable.
  *   smooth     Boolean. Smooth the outline with a spline.
  *   static     Boolean. Draw one random frame and do not animate.
@@ -60,6 +62,7 @@
     blend: "normal",
     blur: 8,
     hueDrift: 40,
+    fieldOffset: 1,
     smooth: false,
     mix: false,
   };
@@ -111,6 +114,7 @@
       blend: BLENDS.indexOf(blend) >= 0 ? blend : DEFAULTS.blend,
       blur: clamp(num(o.blur, DEFAULTS.blur), 0, 40),
       hueDrift: clamp(num(o.hueDrift, DEFAULTS.hueDrift), 0, 360),
+      fieldOffset: clamp(num(o.fieldOffset, DEFAULTS.fieldOffset), 0, 1),
       smooth: !!o.smooth,
       mix: !!o.mix,
       label: o.label,
@@ -344,14 +348,19 @@
       // One soft color field per bell: inside the blob, near its bulge but
       // pulled toward the center. It swells and fades with the bell's life,
       // breathes a little with its wave, and turns with its rotation.
-      const wave = b.fixed ? b.fixed.wave : 0.5 + 0.5 * Math.sin(phase * b.frequency);
+      // Intensity follows the bell's actual height right now (life x wave),
+      // so the most saturated point rides the bulge as it grows and shrinks.
+      const h = clamp(strengths[i] / (geo.base * 0.25), 0, 1);
+      if (h <= 0) continue;
       const edge = radiusAt(b.theta0, bells, strengths, geo);
-      const dist = edge * 0.55;
+      // field-offset 1 puts the field's center on the bell's peak (the outline
+      // at the bell's angle); 0 pulls it in to 55% of that radius.
+      const dist = edge * (0.55 + 0.45 * opts.fieldOffset);
       frame.fields.push({
         id: b.id,
         color: shiftHue(b.color, opts.hueDrift * b.hueDir * (life.p - 0.5)),
-        alpha: Math.pow(life.fade, 0.6) * (0.75 + 0.25 * wave),
-        r: geo.base * (0.7 + 0.5 * life.fade),
+        alpha: Math.pow(h, 0.7),
+        r: geo.base * (0.55 + 0.6 * h),
         cx: C + dist * Math.cos(b.theta0), cy: C + dist * Math.sin(b.theta0),
       });
     }
@@ -460,7 +469,7 @@
 
   class ProbBlob extends HTMLElement {
     static get observedAttributes() {
-      return ["size", "radius", "margin", "color", "palette", "blend", "blur", "hue-drift", "seed", "smooth", "mix", "static", "paused", "label"];
+      return ["size", "radius", "margin", "color", "palette", "blend", "blur", "hue-drift", "field-offset", "seed", "smooth", "mix", "static", "paused", "label"];
     }
 
     constructor() {
@@ -550,7 +559,7 @@
         case "color": this._applyColor(); break;
         case "paused": this._lastTs = null; this._schedule(); break;
         case "blend": case "blur": this._applyLook(); break;
-        case "smooth": case "mix": case "hue-drift": this._applyLook(); this._draw(); break;
+        case "smooth": case "mix": case "hue-drift": case "field-offset": this._applyLook(); this._draw(); break;
         case "palette":
           // Recolor live bells without restarting the animation.
           { const pal = this._opts().palette;
@@ -591,6 +600,7 @@
         blend: this.getAttribute("blend"),
         blur: this.getAttribute("blur"),
         hueDrift: this.getAttribute("hue-drift"),
+        fieldOffset: this.getAttribute("field-offset"),
         smooth: this.hasAttribute("smooth"),
         mix: this.hasAttribute("mix"),
       });
