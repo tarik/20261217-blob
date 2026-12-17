@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Probabilistic AI Collective [2]</title>
+    <style>
+      body {
+        margin: 0;
+        background-color: #f0f0f0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 24px;
+        height: 100vh;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <object id="logoObject" type="image/svg+xml" data="20250225_ProbabilisticAICollective.svg" width="50%" >
+      Your browser does not support SVG.
+    </object>
+    <div class="controls">
+      <button onclick="toggleAnimation()">Toggle Animation</button>
+      <button onclick="toggleSmoothing()">Toggle Smoothing</button>
+      <button onclick="toggleColorMixing()">Toggle Color Mixing</button>
+      <button onclick="saveLogoSVG()">Save SVG</button>
+    </div>
+    <script src="animation_3.js"></script>
+  </body>
+</html>
