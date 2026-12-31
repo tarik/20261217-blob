@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="150" height="150" role="button" tabindex="0" aria-pressed="false" aria-label="Pause Probabilistic AI Collective logo animation">
+  <!--
+    Probabilistic AI Collective: animated blob logo. One file, no dependencies.
+
+    HOW TO EMBED: copy this file next to your page, then paste this one tag:
+
+      <object type="image/svg+xml" data="probai-blob.svg" width="150" height="150" style="color-scheme: light" aria-label="Probabilistic AI Collective logo"></object>
+
+    - Size it like an image: width/height attributes or CSS. It stays square and never draws outside its box.
+    - It animates by default. A click (or Enter/Space) stops it, and another click starts it again.
+    - Optional settings go in the URL: probai-blob.svg?color=ff0066&amp;radius=0.5
+        color   fill color, hex without "#", or a CSS color name. Default 3333ff.
+        radius  size of the resting circle as a fraction of the image, 0.1 to 0.9. Default 0.6.
+    - Keep color-scheme: light on the tag. Without it, browsers put a white box behind the blob on dark-mode pages.
+    - Use <object>, not <img>. Browsers never run scripts inside <img>, so there it is a still picture.
+  -->
+  <style>
+    :root { color-scheme: light; cursor: pointer; -webkit-tap-highlight-color: transparent }
+    :root:focus { outline: none }
+    :root:focus-visible path { stroke: #888; stroke-width: 1 }
+  </style>
+  <path fill="#3333ff" d="M80.4 50.0L80.5 51.6L80.7 53.2L80.8 54.9L80.9 56.6L81.0 58.3L81.1 60.1L81.2 62.0L81.2 63.9L81.2 65.9L81.1 68.0L80.9 70.0L80.4 72.1L79.8 74.1L78.9 76.1L77.9 77.9L76.6 79.5L75.1 80.9L73.4 82.2L71.5 83.1L69.6 83.9L67.5 84.4L65.4 84.6L63.3 84.7L61.2 84.5L59.2 84.2L57.2 83.8L55.3 83.3L53.4 82.8L51.7 82.3L50.0 81.7L48.4 81.3L46.8 80.8L45.2 80.3L43.7 79.8L42.1 79.3L40.7 78.8L39.2 78.2L37.7 77.6L36.3 77.0L34.8 76.3L33.3 75.6L31.9 75.0L30.3 74.3L28.7 73.6L27.0 73.0L25.2 72.3L23.3 71.6L21.3 70.9L19.3 70.0L17.3 68.9L15.4 67.6L13.7 66.2L12.2 64.5L11.1 62.6L10.3 60.6L9.8 58.5L9.7 56.4L9.9 54.2L10.5 52.1L11.4 50.0L12.5 48.0L13.8 46.2L15.2 44.5L16.6 42.9L17.9 41.4L19.2 40.0L20.3 38.6L21.4 37.3L22.4 35.9L23.3 34.6L24.2 33.2L25.1 31.9L26.0 30.5L26.9 29.2L27.8 27.8L28.7 26.4L29.7 25.0L30.8 23.5L31.9 22.1L33.0 20.6L34.3 19.2L35.7 17.8L37.1 16.5L38.7 15.3L40.4 14.2L42.2 13.3L44.1 12.6L46.0 12.1L48.0 11.8L50.0 11.7L52.0 11.8L54.0 12.2L55.9 12.8L57.8 13.5L59.5 14.5L61.2 15.6L62.7 16.8L64.2 18.1L65.5 19.5L66.8 20.9L68.0 22.3L69.1 23.7L70.1 25.1L71.1 26.5L72.1 27.9L73.0 29.3L73.9 30.7L74.7 32.1L75.5 33.5L76.2 34.9L76.9 36.3L77.5 37.7L78.1 39.2L78.6 40.7L79.1 42.2L79.4 43.7L79.8 45.3L80.0 46.8L80.2 48.4Z"/>
+  <script><![CDATA[
+    const svg = document.documentElement;
+    const path = document.querySelector("path");
+    const params = new URLSearchParams(location.search);
+
+    const color = params.get("color");
+    if (color) path.setAttribute("fill", /^([\da-f]{3}|[\da-f]{6})$/i.test(color) ? "#" + color : color);
+
+    const TAU = 2 * Math.PI;
+    const POINTS = 120;                                          // points on the outline
+    const BASE = 50 * Math.min(0.9, Math.max(0.1, parseFloat(params.get("radius")) || 0.6));
+    const ROOM = 48 - BASE;                                      // how far bells may rise above the circle
+    const random = (min, max) => min + Math.random() * (max - min);
+
+    // A bell is a Gaussian bump on the circle. It swells, wobbles, drifts and fades. Times are in seconds.
+    const newBell = (born) => ({
+      born,
+      life: random(5, 15),
+      height: BASE * random(1 / 8, 1 / 2),
+      width: random(0.2, 0.5),
+      angle: random(0, TAU),
+      drift: random(-0.3, 0.3),
+      wobble: random(0.12, 0.36),
+    });
+
+    let time = 0;                                                // stands still while stopped
+    let nextBell = random(0, 1);
+    const wobbleStart = random(0, TAU);
+    let bells = [1, 2, 3].map(() => newBell(-random(1, 4)));     // start with a shape, not a plain circle
+
+    function draw() {
+      const active = bells.map((b) => {
+        const age = time - b.born;
+        return {
+          height: b.height * Math.sin(Math.PI * age / b.life) * (0.5 + 0.5 * Math.sin(wobbleStart + b.wobble * time)),
+          angle: b.angle + b.drift * age,
+          width: b.width,
+        };
+      });
+      let d = "";
+      for (let i = 0; i < POINTS; i++) {
+        const angle = TAU * i / POINTS;
+        let bump = 0;
+        for (const b of active) {
+          const distance = Math.atan2(Math.sin(angle - b.angle), Math.cos(angle - b.angle));
+          bump += b.height * Math.exp(-(distance ** 2) / (2 * b.width ** 2));
+        }
+        const r = BASE + ROOM * Math.tanh(bump / ROOM);          // tanh keeps the outline inside the image
+        d += (i ? "L" : "M") + (50 + r * Math.cos(angle)).toFixed(2) + " " + (50 + r * Math.sin(angle)).toFixed(2);
+      }
+      path.setAttribute("d", d + "Z");
+    }
+
+    let frame = 0;                                               // 0 = stopped
+    let last;
+
+    function tick(now) {
+      time += Math.min(now - (last ?? now), 100) / 1000;         // no jump after a hidden tab
+      last = now;
+      bells = bells.filter((b) => time - b.born < b.life);
+      if (time > nextBell) {
+        bells.push(newBell(time));
+        nextBell = time + random(1, 3);
+      }
+      draw();
+      frame = requestAnimationFrame(tick);
+    }
+
+    function toggle() {
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      } else {
+        last = undefined;
+        frame = requestAnimationFrame(tick);
+      }
+      svg.setAttribute("aria-pressed", String(!frame));
+    }
+
+    svg.addEventListener("click", toggle);
+    svg.addEventListener("keydown", (event) => {
+      if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      toggle();
+    });
+
+    // On by default. Visitors who ask their system for reduced motion start stopped and can click to play.
+    draw();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) svg.setAttribute("aria-pressed", "true");
+    else toggle();
+  ]]></script>
+</svg>
