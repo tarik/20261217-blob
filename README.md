@@ -6,6 +6,9 @@ The animated Gaussian-bell blob as a drop-in, image-like web component.
 - **Staging:** `dev` → https://tarik.github.io/20261217-blob/staging/
 - **Playground** (toggles, sliders, Save SVG): `playground.html`
 
+**Just want the logo on a page?** [`minimal/`](minimal/) is a single SVG file you embed with one tag:
+plain color, classic motion, click to stop or start. The rest of this page is about the full component.
+
 ## Use it
 
 ```html
@@ -91,6 +94,7 @@ every request, so even a plain `<img>` with no script changes on reload. See
 
 ## Files
 
+- `minimal/` — the one-file version, with its own README and example page
 - `prob-blob.js` — the component (and the drawing core, `require`-able from Node)
 - `index.html` — the full logo (wordmark + animated blob) and usage examples
 - `playground.html` — interactive controls and Save SVG
